@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fribble League Wins Pool</title>
+<style>
+  :root { --bg:#0f1720; --card:#17212c; --line:#26323f; --text:#e8edf2; --muted:#8a97a6;
+          --accent:#f2b134; --up:#3ccf7a; --down:#ff6161; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0; font-size:28px; letter-spacing:-0.5px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); font-size:14px; margin:4px 0 18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin:26px 0 10px; }
+
+  /* Awards strip */
+  .awards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+  .award { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .award .icon { font-size:22px; }
+  .award .label { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--muted); margin-top:4px; }
+  .award .who { font-weight:700; margin-top:4px; display:flex; align-items:center; gap:6px; }
+  .award .why { font-size:12px; color:var(--muted); margin-top:2px; }
+  .award.doh { border-color:#6b2b2b; background:#24171a; }
+
+  /* Leaderboard rows */
+  .row { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px;
+         display:grid; grid-template-columns:44px 1fr auto; gap:12px; align-items:center; }
+  .row.first { border-color:var(--accent); box-shadow:0 0 0 1px rgba(242,177,52,0.25), 0 6px 24px rgba(242,177,52,0.08); }
+  .row.last { border-color:#6b2b2b; background:#1d1719; }
+  .rankcol { text-align:center; }
+  .rank { font-size:22px; font-weight:800; color:var(--muted); line-height:1; }
+  .row.first .rank { color:var(--accent); }
+  .move { font-size:12px; font-weight:700; margin-top:4px; }
+  .move.up { color:var(--up); } .move.down { color:var(--down); } .move.same { color:var(--muted); }
+  .name { font-weight:700; font-size:17px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .tag { font-size:11px; font-weight:700; border-radius:999px; padding:2px 8px; }
+  .tag.crown { background:rgba(242,177,52,0.15); color:var(--accent); }
+  .tag.doh { background:rgba(255,97,97,0.15); color:var(--down); }
+  .tag.week { background:rgba(60,207,122,0.12); color:var(--up); }
+  .teams { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .team { display:flex; align-items:center; gap:6px; font-size:12px; background:#0f1720; border:1px solid var(--line);
+          border-radius:999px; padding:3px 10px 3px 4px; color:var(--muted); }
+  .team img { width:22px; height:22px; object-fit:contain; }
+  .team b { color:var(--text); }
+  .team.bust { border-color:#6b2b2b; }
+  .total { font-size:30px; font-weight:800; text-align:right; line-height:1; }
+  .total small { display:block; font-size:11px; font-weight:500; color:var(--muted); margin-top:3px; }
+  .gb { font-size:12px; color:var(--muted); text-align:right; margin-top:4px; }
+  .logo-sm { width:20px; height:20px; object-fit:contain; }
+
+  .err { background:#3a1d1d; border:1px solid #6b2b2b; padding:12px 16px; border-radius:10px; }
+  .foot { margin-top:24px; font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏈 Fribble League <span>Wins Pool</span></h1>
+  <div class="sub" id="status">Loading live NFL standings…</div>
+  <div id="awards" class="awards"></div>
+  <h2>Leaderboard</h2>
+  <div id="board"></div>
+  <div class="foot">🔥 = 3+ game win streak · 🧊 = 3+ game losing streak · ▲▼ = rank change this week · Pace vs. Vegas uses preseason win totals</div>
+</div>
+
+<script>
+// ============================================================
+// EDIT EACH YEAR: who drafted which teams, and Vegas win totals.
+// Use these team abbreviations (WAS = Washington).
+// ============================================================
+const SEASON_LABEL = "Year 10 · 2026";
+const TIE_VALUE = 0.5;   // how much a tie counts. Change to 0 if ties don't count.
+const GAMES = 17;        // regular season length
+
+const PICKS = {
+  "John":         ["LAR", "MIN", "CAR"],
+  "Jim":          ["BUF", "LAC", "TEN"],
+  "Ryan":         ["DET", "PHI", "ATL"],
+  "Connor":       ["SEA", "MIA", "LV"],
+  "Brodi":        ["CIN", "NE",  "NYJ"],
+  "Matt Collins": ["BAL", "TB",  "IND"],
+  "Bogdan":       ["KC",  "SF",  "WAS"],
+  "Dusty":        ["GB",  "JAX", "PIT"],
+  "Matt McK":     ["DAL", "CHI", "NO"],
+  "Andy Bogdan":  ["HOU", "DEN", "NYG"],
+};
+
+// Preseason Vegas win totals (from the sheet). Used for "steal" and "bust".
+const VEGAS = {
+  LAR:11.5, BAL:11.5, BUF:10.5, SEA:10.5, DET:10.5, PHI:10.5, KC:10.5, SF:10.5, NE:10.5,
+  GB:9.5, HOU:9.5, DEN:9.5, LAC:9.5, CHI:9.5, CIN:9.5, DAL:9.5,
+  JAX:8.5, TB:8.5, PIT:8.5, MIN:8.5,
+  NYG:7.5, NO:7.5, CAR:7.5, WAS:7.5, IND:7.5,
+  TEN:6.5, ATL:6.5, CLE:6.5, LV:5.5, NYJ:5.5, ARI:4.5, MIA:4.5,
+};
+// ============================================================
+
+// ESPN's free public feeds (no key, no cost).
+const STANDINGS = "https://site.api.espn.com/apis/v2/sports/football/nfl/standings";
+const SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+
+const ALIASES = { WSH: "WAS" };                 // ESPN abbreviation -> ours
+const toOurs = a => ALIASES[a] || a;
+const logoUrl = a => `https://a.espncdn.com/i/teamlogos/nfl/500/${(a === "WAS" ? "wsh" : a).toLowerCase()}.png`;
+const img = (a, cls = "") => `<img class="${cls}" src="${logoUrl(a)}" alt="${a}" onerror="this.style.display='none'">`;
+
+// ---------- Read the standings feed ----------
+function readRecords(node, out = {}) {
+  if (node && node.standings && node.standings.entries) {
+    for (const e of node.standings.entries) {
+      const stat = n => e.stats.find(x => x.name === n);
+      const num = n => { const s = stat(n); return s ? Number(s.value) : 0; };
+      const streak = stat("streak");
+      out[toOurs(e.team.abbreviation)] = {
+        w: num("wins"), l: num("losses"), t: num("ties"),
+        streak: streak ? (streak.displayValue || "") : "",   // e.g. "W3" or "L2"
+      };
+    }
+  }
+  for (const child of (node && node.children) || []) readRecords(child, out);
+  return out;
+}
+
+// ---------- Read a week's games: who won (completed games only) ----------
+function readWeekWins(sb) {
+  const wins = {}; let completed = 0;
+  for (const ev of sb.events || []) {
+    const comp = ev.competitions && ev.competitions[0];
+    if (!comp || !comp.status?.type?.completed) continue;
+    completed++;
+    const teams = comp.competitors.map(c => ({ a: toOurs(c.team.abbreviation), win: !!c.winner }));
+    const tie = !teams.some(t => t.win);
+    for (const t of teams) wins[t.a] = (wins[t.a] || 0) + (t.win ? 1 : tie ? TIE_VALUE : 0);
+  }
+  return { wins, completed };
+}
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+// Current week if games have finished, otherwise last week (so arrows don't reset midweek).
+async function loadWeek() {
+  try {
+    let sb = await getJSON(SCOREBOARD);
+    if (sb.season?.type !== 2) return null;              // only track regular season
+    let wk = readWeekWins(sb), label = `Week ${sb.week?.number}`;
+    if (wk.completed === 0 && sb.week?.number > 1) {
+      const n = sb.week.number - 1;
+      sb = await getJSON(`${SCOREBOARD}?seasontype=2&week=${n}`);
+      wk = readWeekWins(sb); label = `Week ${n}`;
+    }
+    return { ...wk, label };
+  } catch { return null; }                               // trends are a bonus; never break the page
+}
+
+// ---------- Helpers ----------
+const winsOf = r => r.w + r.t * TIE_VALUE;
+const paceDiff = (a, r) => {                            // projected wins minus Vegas line
+  const gp = r.w + r.l + r.t;
+  return gp && VEGAS[a] != null ? (winsOf(r) / gp) * GAMES - VEGAS[a] : null;
+};
+const rankMap = list => {                               // owner -> rank, ties share a rank
+  const m = {}; let rank = 0, prev = null;
+  list.forEach((x, i) => { if (x.total !== prev) { rank = i + 1; prev = x.total; } m[x.owner] = rank; });
+  return m;
+};
+const streakIcon = s => /^W([3-9]|\d\d)/.test(s) ? " 🔥" : /^L([3-9]|\d\d)/.test(s) ? " 🧊" : "";
+const fmt = n => Number.isInteger(n) ? n : n.toFixed(1);
+
+// ---------- Draw everything ----------
+function render(records, week) {
+  const rows = Object.entries(PICKS).map(([owner, teams]) => {
+    const detail = teams.map(a => ({ a, ...(records[a] || { w: 0, l: 0, t: 0, streak: "" }) }));
+    const total = detail.reduce((s, d) => s + winsOf(d), 0);
+    const weekWins = week ? teams.reduce((s, a) => s + (week.wins[a] || 0), 0) : 0;
+    return { owner, detail, total, weekWins };
+  }).sort((a, b) => b.total - a.total);
+
+  const nowRank = rankMap(rows);
+  const before = week ? rankMap(rows.map(r => ({ owner: r.owner, total: r.total - r.weekWins }))
+                                  .sort((a, b) => b.total - a.total)) : null;
+
+  // Award math across all drafted teams
+  const drafted = rows.flatMap(r => r.detail.map(d => ({ ...d, owner: r.owner, diff: paceDiff(d.a, d) })))
+                      .filter(d => d.diff != null);
+  const steal = drafted.reduce((b, d) => (!b || d.diff > b.diff ? d : b), null);
+  const bust  = drafted.reduce((b, d) => (!b || d.diff < b.diff ? d : b), null);
+  const hottest = week ? [...rows].sort((a, b) => b.weekWins - a.weekWins)[0] : null;
+  const leader = rows[0], last = rows[rows.length - 1];
+  const picked = new Set(Object.values(PICKS).flat());
+  const undrafted = Object.keys(records).filter(a => !picked.has(a));
+
+  const award = (icon, label, who, why, cls = "") =>
+    `<div class="award ${cls}"><div class="icon">${icon}</div><div class="label">${label}</div>
+     <div class="who">${who}</div><div class="why">${why}</div></div>`;
+
+  let a = "";
+  a += award("👑", "Leader", rows.filter(r => r.total === leader.total).map(r => r.owner).join(" & "), `${fmt(leader.total)} wins`);
+  if (hottest && hottest.weekWins > 0)
+    a += award("🚀", `Best ${week.label}`, hottest.owner, `+${fmt(hottest.weekWins)} wins`);
+  if (steal) a += award("💰", "Steal of the Draft", `${img(steal.a, "logo-sm")} ${steal.a}`,
+    `${steal.owner} · pacing ${fmt(+steal.diff.toFixed(1))} over Vegas`);
+  if (bust) a += award("🍩", "D'oh! Worst Pick", `${img(bust.a, "logo-sm")} ${bust.a}`,
+    `${bust.owner} · pacing ${fmt(+Math.abs(bust.diff).toFixed(1))} under Vegas`, "doh");
+  a += award("🤦", "D'oh! Last Place", last.owner, `${fmt(last.total)} wins · ${fmt(leader.total - last.total)} back`, "doh");
+  if (undrafted.length) a += award("💩", "Turd in the Punchbowl",
+    undrafted.map(u => `${img(u, "logo-sm")} ${u}`).join(" "),
+    undrafted.map(u => `${u} ${records[u].w}-${records[u].l}`).join(" · "));
+  document.getElementById("awards").innerHTML = a;
+
+  let html = "";
+  rows.forEach((r, i) => {
+    const rank = nowRank[r.owner];
+    let move = "";
+    if (before) {
+      const d = before[r.owner] - rank;
+      move = d > 0 ? `<div class="move up">▲${d}</div>` : d < 0 ? `<div class="move down">▼${-d}</div>` : `<div class="move same">–</div>`;
+    }
+    const isFirst = rank === 1, isLast = i === rows.length - 1 && r.total < leader.total;
+    const tags = (isFirst ? `<span class="tag crown">👑 Leader</span>` : "")
+               + (isLast ? `<span class="tag doh">🍩 D'oh!</span>` : "")
+               + (r.weekWins > 0 ? `<span class="tag week">+${fmt(r.weekWins)} ${week.label}</span>` : "");
+    const pills = r.detail.map(d =>
+      `<span class="team ${bust && d.a === bust.a ? "bust" : ""}">${img(d.a)}<b>${d.a}</b> ${d.w}-${d.l}${d.t ? "-" + d.t : ""}${streakIcon(d.streak)}</span>`).join("");
+    html += `<div class="row ${isFirst ? "first" : ""} ${isLast ? "last" : ""}">
+      <div class="rankcol"><div class="rank">${rank}</div>${move}</div>
+      <div><div class="name">${r.owner} ${tags}</div><div class="teams">${pills}</div></div>
+      <div><div class="total">${fmt(r.total)}<small>wins</small></div>
+           <div class="gb">${leader.total - r.total ? fmt(leader.total - r.total) + " back" : "leader"}</div></div>
+    </div>`;
+  });
+  document.getElementById("board").innerHTML = html;
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  try {
+    const [data, week] = await Promise.all([getJSON(STANDINGS), loadWeek()]);
+    const records = readRecords(data);
+    if (Object.keys(records).length < 30) throw new Error("Feed returned incomplete data");
+    render(records, week);
+    status.textContent = `${SEASON_LABEL} · Live from ESPN · Updated ${new Date().toLocaleString()}`;
+  } catch (err) {
+    status.innerHTML = `<div class="err">Couldn't load standings right now (${err.message}). Try refreshing in a minute.</div>`;
+  }
+}
+
+load();
+setInterval(load, 5 * 60 * 1000); // refresh every 5 minutes while the page is open
+</script>
+</body>
+</html>
