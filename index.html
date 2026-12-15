@@ -6,7 +6,12 @@
 <title>Fribble League Wins Pool</title>
 <style>
   :root { --bg:#0f1720; --card:#17212c; --line:#26323f; --text:#e8edf2; --muted:#8a97a6;
-          --accent:#f2b134; --up:#3ccf7a; --down:#ff6161; }
+          --accent:#f2b134; --up:#3ccf7a; --down:#ff6161;
+          --pill:#0f1720; --doh-bg:#24171a; --doh-line:#6b2b2b; --last-bg:#1d1719; }
+  body.anti { --bg:#f4f5f7; --card:#ffffff; --line:#dde2e8; --text:#121821; --muted:#5d6876;
+              --accent:#c98a00; --up:#14964b; --down:#d63a3a;
+              --pill:#f1f3f6; --doh-bg:#fdf0f0; --doh-line:#efb9b9; --last-bg:#fdf5f5; }
+  body { transition:background .25s, color .25s; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
   .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
@@ -22,13 +27,13 @@
   .award .label { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--muted); margin-top:4px; }
   .award .who { font-weight:700; margin-top:4px; display:flex; align-items:center; gap:6px; }
   .award .why { font-size:12px; color:var(--muted); margin-top:2px; }
-  .award.doh { border-color:#6b2b2b; background:#24171a; }
+  .award.doh { border-color:var(--doh-line); background:var(--doh-bg); }
 
   /* Leaderboard rows */
   .row { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px;
          display:grid; grid-template-columns:44px 1fr auto; gap:12px; align-items:center; }
   .row.first { border-color:var(--accent); box-shadow:0 0 0 1px rgba(242,177,52,0.25), 0 6px 24px rgba(242,177,52,0.08); }
-  .row.last { border-color:#6b2b2b; background:#1d1719; }
+  .row.last { border-color:var(--doh-line); background:var(--last-bg); }
   .rankcol { text-align:center; }
   .rank { font-size:22px; font-weight:800; color:var(--muted); line-height:1; }
   .row.first .rank { color:var(--accent); }
@@ -40,24 +45,37 @@
   .tag.doh { background:rgba(255,97,97,0.15); color:var(--down); }
   .tag.week { background:rgba(60,207,122,0.12); color:var(--up); }
   .teams { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .team { display:flex; align-items:center; gap:6px; font-size:12px; background:#0f1720; border:1px solid var(--line);
+  .team { display:flex; align-items:center; gap:6px; font-size:12px; background:var(--pill); border:1px solid var(--line);
           border-radius:999px; padding:3px 10px 3px 4px; color:var(--muted); }
   .team img { width:22px; height:22px; object-fit:contain; }
   .team b { color:var(--text); }
-  .team.bust { border-color:#6b2b2b; }
+  .team.bust { border-color:var(--doh-line); }
   .total { font-size:30px; font-weight:800; text-align:right; line-height:1; }
   .total small { display:block; font-size:11px; font-weight:500; color:var(--muted); margin-top:3px; }
   .gb { font-size:12px; color:var(--muted); text-align:right; margin-top:4px; }
   .logo-sm { width:20px; height:20px; object-fit:contain; }
 
+  /* Anti-Bogdan toggle */
+  .toggle { position:fixed; top:14px; right:14px; z-index:10; display:flex; align-items:center; gap:8px;
+            background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:999px;
+            padding:7px 14px 7px 8px; font:600 13px inherit; cursor:pointer; box-shadow:0 2px 10px rgba(0,0,0,.2); }
+  .toggle .knob { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:var(--pill); font-size:15px; }
+  .banner { display:none; background:var(--doh-bg); border:1px solid var(--doh-line); border-radius:12px;
+            padding:10px 14px; margin-bottom:14px; font-size:14px; }
+  body.anti .banner { display:block; }
+  .row.gone { opacity:.55; }
+  .row.gone .name > :first-child, .row.gone .total { text-decoration:line-through; }
+  @media (max-width:700px) { .wrap { padding-top:62px; } }
   .err { background:#3a1d1d; border:1px solid #6b2b2b; padding:12px 16px; border-radius:10px; }
   .foot { margin-top:24px; font-size:12px; color:var(--muted); }
 </style>
 </head>
 <body>
+<button class="toggle" id="toggle" onclick="toggleAnti()"><span class="knob" id="knob">🌙</span><span>Anti-Bogdan</span></button>
 <div class="wrap">
   <h1>🏈 Fribble League <span>Wins Pool</span></h1>
   <div class="sub" id="status">Loading live NFL standings…</div>
+  <div class="banner">🚫 <b>Bogdan-free zone.</b> Welcome to the timeline where Bogdan was eliminated. Click the button again to return to the painful truth.</div>
   <div id="awards" class="awards"></div>
   <h2>Leaderboard</h2>
   <div id="board"></div>
@@ -72,6 +90,7 @@
 const SEASON_LABEL = "Year 10 · 2026";
 const TIE_VALUE = 0;     // how much a tie counts. Change to 0 if ties don't count.
 const GAMES = 17;        // regular season length
+const ANTI_TARGET = "Bogdan";   // who gets eliminated by the Anti-Bogdan button
 
 const PICKS = {
   "John":         ["LAR", "MIN", "CAR"],
@@ -173,13 +192,15 @@ const fmt = n => Number.isInteger(n) ? n : n.toFixed(1);
 
 // ---------- Draw everything ----------
 function render(records, week) {
-  const rows = Object.entries(PICKS).map(([owner, teams]) => {
+  const allRows = Object.entries(PICKS).map(([owner, teams]) => {
     const detail = teams.map(a => ({ a, ...(records[a] || { w: 0, l: 0, t: 0, streak: "" }) }));
     const total = detail.reduce((s, d) => s + winsOf(d), 0);
     const weekWins = week ? teams.reduce((s, a) => s + (week.wins[a] || 0), 0) : 0;
     const left = detail.reduce((s, d) => s + Math.max(0, GAMES - (d.w + d.l + d.t)), 0);
     return { owner, detail, total, weekWins, left, max: total + left };
   }).sort((a, b) => b.total - a.total);
+  const rows = ANTI ? allRows.filter(r => r.owner !== ANTI_TARGET) : allRows;
+  const gone = ANTI ? allRows.find(r => r.owner === ANTI_TARGET) : null;
 
   const nowRank = rankMap(rows);
   const before = week ? rankMap(rows.map(r => ({ owner: r.owner, total: r.total - r.weekWins }))
@@ -247,7 +268,29 @@ function render(records, week) {
            <div class="gb">max ${fmt(r.max)}</div></div>
     </div>`;
   });
+  if (gone) {
+    html += `<div class="row gone">
+      <div class="rankcol"><div class="rank">❌</div></div>
+      <div><div class="name"><span>${gone.owner}</span> <span class="tag doh">Eliminated by popular demand</span></div>
+        <div class="teams">${gone.detail.map(d => `<span class="team">${img(d.a)}<b>${d.a}</b> ${d.w}-${d.l}${d.t ? "-" + d.t : ""}</span>`).join("")}</div></div>
+      <div><div class="total">${fmt(gone.total)}<small>wins</small></div><div class="gb">doesn't count</div></div>
+    </div>`;
+  }
   document.getElementById("board").innerHTML = html;
+}
+
+let ANTI = location.hash === "#antibogdan";   // share yourname.github.io/fribble-wins-pool/#antibogdan
+let lastData = null;
+
+function applyMode() {
+  document.body.classList.toggle("anti", ANTI);
+  document.getElementById("knob").textContent = ANTI ? "☀️" : "🌙";
+  if (lastData) render(lastData.records, lastData.week);
+}
+function toggleAnti() {
+  ANTI = !ANTI;
+  history.replaceState(null, "", ANTI ? "#antibogdan" : location.pathname);
+  applyMode();
 }
 
 async function load() {
@@ -256,6 +299,7 @@ async function load() {
     const [data, week] = await Promise.all([getJSON(STANDINGS), loadWeek()]);
     const records = readRecords(data);
     if (Object.keys(records).length < 30) throw new Error("Feed returned incomplete data");
+    lastData = { records, week };
     render(records, week);
     status.textContent = `${SEASON_LABEL} · Live from ESPN · Updated ${new Date().toLocaleString()}`;
   } catch (err) {
@@ -263,6 +307,7 @@ async function load() {
   }
 }
 
+applyMode();
 load();
 setInterval(load, 5 * 60 * 1000); // refresh every 5 minutes while the page is open
 </script>
