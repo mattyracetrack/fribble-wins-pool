@@ -240,7 +240,7 @@ function render(records, week) {
   if (bust) a += award("🍩", "D'oh! Worst Pick", `${img(bust.a, "logo-sm")} ${bust.a}`,
     `${bust.owner} · pacing ${fmt(+Math.abs(bust.diff).toFixed(1))} under Vegas`, "doh");
   a += award("🤦", "D'oh! Last Place", last.owner, `${fmt(last.total)} wins · ${fmt(leader.total - last.total)} back`, "doh");
-  if (undrafted.length) a += award("💩", "Turd in the Punchbowl",
+  if (undrafted.length) a += award("🤡", "Should've Drafted Us",
     undrafted.map(u => `${img(u, "logo-sm")} ${u}`).join(" "),
     undrafted.map(u => `${u} ${records[u].w}-${records[u].l}`).join(" · "));
   document.getElementById("awards").innerHTML = a;
