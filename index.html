@@ -61,7 +61,7 @@
   <div id="awards" class="awards"></div>
   <h2>Leaderboard</h2>
   <div id="board"></div>
-  <div class="foot">🔥 = 3+ game win streak · 🧊 = 3+ game losing streak · ▲▼ = rank change this week · Pace vs. Vegas uses preseason win totals</div>
+  <div class="foot">🔥 = 3+ game win streak · 🧊 = 3+ game losing streak · ▲▼ = rank change this week · max = wins if every remaining game is won · Pace vs. Vegas uses preseason win totals</div>
 </div>
 
 <script>
@@ -70,7 +70,7 @@
 // Use these team abbreviations (WAS = Washington).
 // ============================================================
 const SEASON_LABEL = "Year 10 · 2026";
-const TIE_VALUE = 0;   // how much a tie counts. Change to 0 if ties don't count.
+const TIE_VALUE = 0;     // how much a tie counts. Change to 0 if ties don't count.
 const GAMES = 17;        // regular season length
 
 const PICKS = {
@@ -177,7 +177,8 @@ function render(records, week) {
     const detail = teams.map(a => ({ a, ...(records[a] || { w: 0, l: 0, t: 0, streak: "" }) }));
     const total = detail.reduce((s, d) => s + winsOf(d), 0);
     const weekWins = week ? teams.reduce((s, a) => s + (week.wins[a] || 0), 0) : 0;
-    return { owner, detail, total, weekWins };
+    const left = detail.reduce((s, d) => s + Math.max(0, GAMES - (d.w + d.l + d.t)), 0);
+    return { owner, detail, total, weekWins, left, max: total + left };
   }).sort((a, b) => b.total - a.total);
 
   const nowRank = rankMap(rows);
@@ -200,6 +201,17 @@ function render(records, week) {
 
   let a = "";
   a += award("👑", "Leader", rows.filter(r => r.total === leader.total).map(r => r.owner).join(" & "), `${fmt(leader.total)} wins`);
+  // Magic number: leader wins + rivals' team losses needed to clinch outright.
+  // Against each rival it's (rival's max possible wins) - (leader's wins) + 1; the biggest one counts.
+  const rivals = rows.slice(1);
+  if (rivals.length) {
+    const toughest = rivals.reduce((b, r) => (r.max > b.max ? r : b));
+    const magic = toughest.max - leader.total + 1;
+    a += magic <= 0
+      ? award("🏆", "Clinched!", leader.owner, "Nobody can catch them. Pay up.")
+      : award("🔮", "Magic Number", `${leader.owner}: ${fmt(magic)}`,
+          `Any mix of ${leader.owner} wins + ${toughest.owner} team losses`);
+  }
   if (hottest && hottest.weekWins > 0)
     a += award("🚀", `Best ${week.label}`, hottest.owner, `+${fmt(hottest.weekWins)} wins`);
   if (steal) a += award("💰", "Steal of the Draft", `${img(steal.a, "logo-sm")} ${steal.a}`,
@@ -207,7 +219,7 @@ function render(records, week) {
   if (bust) a += award("🍩", "D'oh! Worst Pick", `${img(bust.a, "logo-sm")} ${bust.a}`,
     `${bust.owner} · pacing ${fmt(+Math.abs(bust.diff).toFixed(1))} under Vegas`, "doh");
   a += award("🤦", "D'oh! Last Place", last.owner, `${fmt(last.total)} wins · ${fmt(leader.total - last.total)} back`, "doh");
-  if (undrafted.length) a += award("🤡", "You Fools Passed On",
+  if (undrafted.length) a += award("💩", "Turd in the Punchbowl",
     undrafted.map(u => `${img(u, "logo-sm")} ${u}`).join(" "),
     undrafted.map(u => `${u} ${records[u].w}-${records[u].l}`).join(" · "));
   document.getElementById("awards").innerHTML = a;
@@ -223,6 +235,7 @@ function render(records, week) {
     const isFirst = rank === 1, isLast = i === rows.length - 1 && r.total < leader.total;
     const tags = (isFirst ? `<span class="tag crown">👑 Leader</span>` : "")
                + (isLast ? `<span class="tag doh">🍩 D'oh!</span>` : "")
+               + (r.max < leader.total ? `<span class="tag doh">❌ Eliminated</span>` : "")
                + (r.weekWins > 0 ? `<span class="tag week">+${fmt(r.weekWins)} ${week.label}</span>` : "");
     const pills = r.detail.map(d =>
       `<span class="team ${bust && d.a === bust.a ? "bust" : ""}">${img(d.a)}<b>${d.a}</b> ${d.w}-${d.l}${d.t ? "-" + d.t : ""}${streakIcon(d.streak)}</span>`).join("");
@@ -230,7 +243,8 @@ function render(records, week) {
       <div class="rankcol"><div class="rank">${rank}</div>${move}</div>
       <div><div class="name">${r.owner} ${tags}</div><div class="teams">${pills}</div></div>
       <div><div class="total">${fmt(r.total)}<small>wins</small></div>
-           <div class="gb">${leader.total - r.total ? fmt(leader.total - r.total) + " back" : "leader"}</div></div>
+           <div class="gb">${leader.total - r.total ? fmt(leader.total - r.total) + " back" : "leader"}</div>
+           <div class="gb">max ${fmt(r.max)}</div></div>
     </div>`;
   });
   document.getElementById("board").innerHTML = html;
